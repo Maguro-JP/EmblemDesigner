@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EmblemDesigner | エンブレム・紋章</title>
+<style>
+:root{font:16px/1.5 system-ui,sans-serif;color:#17212b;background:#eff3f7}*{box-sizing:border-box}
+body{margin:0}header{background:#132c45;color:#fff;padding:18px 24px}h1{font-size:1.4rem;margin:0}
+h1 small{font-weight:400;opacity:.8}
+main{max-width:1100px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px}
+section{background:white;border-radius:12px;padding:18px;box-shadow:0 2px 12px #10263b12}
+label{display:block;margin:12px 0 5px;font-weight:600}input,select,button{font:inherit}
+input[type=text],select{width:100%;padding:8px;border:1px solid #bbc8d4;border-radius:6px}
+input[type=color]{width:100%;height:38px;padding:2px;border:1px solid #bbc8d4;border-radius:6px}
+input[type=checkbox]{width:auto}
+button{border:0;border-radius:7px;padding:10px 14px;background:#166a9b;color:#fff;cursor:pointer;margin:5px 4px 5px 0}
+button.secondary{background:#e7edf2;color:#17212b}button:disabled{opacity:.5;cursor:wait}
+#preview{width:100%;height:auto;border:1px solid #ccd5de;border-radius:8px;background:#fff}
+#preview svg{display:block;width:100%;height:auto}
+#status{min-height:2.5em}.warning{border-left:4px solid #e3a51a;padding-left:10px}small{color:#536271}
+.preset-row button{background:#132c45}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>EmblemDesigner <small>— エンブレム・紋章スタジオ</small></h1></header>
+<main><section><h2>エンブレム設定</h2>
+<label for="name">名前（ワードマーク）</label><input id="name" type="text" maxlength="30" value="Maguro">
+<label for="motto">モットー（リボンに表示）</label><input id="motto" type="text" maxlength="60" value="Fresh Ideas">
+<label for="crest">紋章の形</label><select id="crest">
+<option value="shield">シールド</option><option value="crest">クレスト（盾＋星）</option>
+<option value="circle-badge">サークルバッジ</option><option value="laurel">月桂樹</option>
+<option value="star">スター</option></select>
+<label for="style">スタイル</label><select id="style">
+<option value="classic">クラシック</option><option value="modern">モダン</option>
+<option value="minimal">ミニマル</option><option value="vintage">ヴィンテージ</option></select>
+<label for="layout">レイアウト</label><select id="layout">
+<option value="crest-top">紋章の上に名前</option><option value="crest-left">紋章を左に</option>
+<option value="crest-only">紋章のみ</option><option value="text-only">文字のみ</option></select>
+<label for="primary">メインカラー</label><input id="primary" type="color" value="#132c45">
+<label for="accent">アクセントカラー</label><input id="accent" type="color" value="#c9a227">
+<label for="text_color">文字カラー</label><input id="text_color" type="color" value="#17212b">
+<label for="background">背景カラー</label><input id="background" type="color" value="#ffffff">
+<label><input id="transparent" type="checkbox"> 背景を透明にする</label>
+<label for="size">出力サイズ</label><select id="size">
+<option value="256">256 px</option><option value="512" selected>512 px</option><option value="1024">1024 px</option></select>
+<div class="preset-row"><button data-preset="classic">クラシック</button><button data-preset="modern">モダン</button><button data-preset="minimal">ミニマル</button><button data-preset="vintage">ヴィンテージ</button></div>
+<div><button id="svg">SVG保存</button><button id="png">PNG出力</button></div>
+<div><button id="save" class="secondary">JSON保存</button><button id="load" class="secondary">JSON読み込み</button><button id="copy" class="secondary">SVGをコピー</button></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<p id="status" role="status" aria-live="polite">プレビューを更新しました。</p>
+<p class="warning"><strong>現在の範囲:</strong> これは紋章・エンブレムのSVG生成です。AIによる画像生成、フォントの埋め込み、サーバー側でのPNG生成は未実装です。PNGはブラウザーでSVGから書き出します。月桂樹は様式化した近似表現です。完成したブランドの紋章として使う前に、表示と印刷で確認してください。</p>
+<small>LogoDesignerがロゴ全般を扱うのに対し、EmblemDesignerは盾・クレスト・月桂樹などの紋章形式に特化しています。</small>
+</section><section><h2>プレビュー</h2><div id="preview"></div></section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const fields=['name','motto','crest','style','layout','primary','accent','text_color','background','size'];
+const defaults={name:'Maguro',motto:'Fresh Ideas',crest:'shield',style:'classic',layout:'crest-top',primary:'#132c45',accent:'#c9a227',text_color:'#17212b',background:'#ffffff',size:'512'};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmt(n){return String(Math.round(n*100)/100);}
+function initials(name){const words=String(name).trim().split(/\s+/).filter(Boolean);if(!words.length)return'';
+  const latin=words.map(w=>w[0]).filter(c=>/[A-Za-z]/.test(c)).map(c=>c.toUpperCase());
+  if(latin.length>=2)return latin[0]+latin[1];if(latin.length)return latin[0];return words[0][0];}
+function starPoints(cx,cy,outer,inner){const p=[];for(let i=0;i<10;i++){const r=i%2===0?outer:inner,a=-Math.PI/2+i*Math.PI/5;p.push(fmt(cx+r*Math.cos(a))+','+fmt(cy+r*Math.sin(a)));}return p.join(' ');}
+function shieldPath(cx,cy,r){return 'M '+fmt(cx-r)+' '+fmt(cy-r*0.75)+' L '+fmt(cx+r)+' '+fmt(cy-r*0.75)+' L '+fmt(cx+r)+' '+fmt(cy+r*0.2)+' Q '+fmt(cx+r)+' '+fmt(cy+r*0.75)+' '+fmt(cx)+' '+fmt(cy+r)+' Q '+fmt(cx-r)+' '+fmt(cy+r*0.75)+' '+fmt(cx-r)+' '+fmt(cy+r*0.2)+' Z';}
+function laurelLeaves(cx,cy,r,fill){const out=[];for(const side of[-1,1]){const start=side<0?110:-70;
+  for(let i=0;i<6;i++){const deg=start+i*28,a=deg*Math.PI/180,x=cx+r*0.95*Math.cos(a),y=cy+r*0.95*Math.sin(a),rot=deg+90;
+  out.push('<ellipse cx="'+fmt(x)+'" cy="'+fmt(y)+'" rx="'+fmt(r*0.13)+'" ry="'+fmt(r*0.05)+'" fill="'+fill+'" transform="rotate('+fmt(rot)+' '+fmt(x)+' '+fmt(y)+')"/>');}}return out;}
+function crestElements(spec,cx,cy,r){
+  const style=spec.style,primary=spec.primary,accent=spec.accent,crest=spec.crest,init=initials(spec.name);
+  let fill,stroke,sw,innerFill;
+  if(style==='minimal'){fill='none';stroke=primary;sw=10;innerFill=primary;}
+  else if(style==='vintage'){fill=primary;stroke=accent;sw=8;innerFill='#ffffff';}
+  else{fill=primary;stroke=style==='classic'?accent:'none';sw=style==='classic'?8:0;innerFill='#ffffff';}
+  function shape(scale,fillV,strokeV){
+    const f=fillV===undefined?fill:fillV,s=strokeV===undefined?stroke:strokeV,w=sw*scale,rr=r*scale;
+    let attrs='fill="'+f+'"';if(s!=='none')attrs+=' stroke="'+s+'" stroke-width="'+fmt(w)+'"';
+    if(crest==='shield')return '<path d="'+shieldPath(cx,cy,rr)+'" '+attrs+'/>';
+    if(crest==='circle-badge')return '<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr)+'" '+attrs+'/>'
+      +'<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr*0.82)+'" fill="none" stroke="'+accent+'" stroke-width="'+fmt(w*0.6)+'"/>';
+    if(crest==='star')return '<polygon points="'+starPoints(cx,cy,rr,rr*0.45)+'" '+attrs+'/>';
+    if(crest==='laurel'){const parts=['<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr*0.72)+'" '+attrs+'/>'];
+      parts.push(...laurelLeaves(cx,cy,rr,style==='minimal'?primary:accent));return parts.join('');}
+    const shield=shieldPath(cx,cy+rr*0.12,rr*0.88),star=starPoints(cx,cy-rr*0.78,rr*0.28,rr*0.12);
+    return '<path d="'+shield+'" '+attrs+'/><polygon points="'+star+'" fill="'+accent+'"/>';
+  }
+  const els=[shape(1)];
+  if(style==='vintage')els.push(shape(0.86,'none',accent));
+  const fs=init.length<=1?r*0.62:r*0.5;
+  els.push('<text x="'+fmt(cx)+'" y="'+fmt(cy+fs*0.36)+'" text-anchor="middle" font-family="system-ui, sans-serif" font-size="'+fmt(fs)+'" font-weight="700" fill="'+innerFill+'">'+esc(init)+'</text>');
+  return els;
+}
+function ribbon(spec,cx,y,width){const h=84,x=cx-width/2;
+  return ['<polygon points="'+fmt(x)+','+fmt(y)+' '+fmt(x-42)+','+fmt(y+h/2)+' '+fmt(x)+','+fmt(y+h)+'" fill="'+spec.accent+'"/>',
+  '<polygon points="'+fmt(x+width)+','+fmt(y)+' '+fmt(x+width+42)+','+fmt(y+h/2)+' '+fmt(x+width)+','+fmt(y+h)+'" fill="'+spec.accent+'"/>',
+  '<rect x="'+fmt(x)+'" y="'+fmt(y)+'" width="'+fmt(width)+'" height="'+fmt(h)+'" fill="'+spec.primary+'"/>',
+  '<text x="'+fmt(cx)+'" y="'+fmt(y+54)+'" text-anchor="middle" font-family="system-ui, sans-serif" font-size="40" font-style="italic" fill="#ffffff">'+esc(spec.motto)+'</text>'];}
+function buildSvg(spec){
+  const size=Number(spec.size)||512,parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 1000 1000">'];
+  if(spec.background!=='transparent')parts.push('<rect width="1000" height="1000" fill="'+spec.background+'"/>');
+  const name=esc(spec.name),tc=spec.text_color;
+  if(spec.layout==='text-only'){
+    parts.push('<text x="500" y="480" text-anchor="middle" font-family="system-ui, sans-serif" font-size="96" font-weight="700" fill="'+tc+'">'+name+'</text>');
+    if(spec.motto)parts.push('<text x="500" y="580" text-anchor="middle" font-family="system-ui, sans-serif" font-size="44" font-style="italic" fill="'+tc+'">'+esc(spec.motto)+'</text>');
+  }else if(spec.layout==='crest-only'){
+    parts.push(...crestElements(spec,500,500,340));
+  }else if(spec.layout==='crest-left'){
+    parts.push(...crestElements(spec,280,500,240));
+    parts.push('<text x="580" y="480" font-family="system-ui, sans-serif" font-size="84" font-weight="700" fill="'+tc+'">'+name+'</text>');
+    if(spec.motto)parts.push('<text x="580" y="560" font-family="system-ui, sans-serif" font-size="42" font-style="italic" fill="'+tc+'">'+esc(spec.motto)+'</text>');
+  }else{
+    parts.push(...crestElements(spec,500,360,260));
+    parts.push('<text x="500" y="740" text-anchor="middle" font-family="system-ui, sans-serif" font-size="88" font-weight="700" fill="'+tc+'">'+name+'</text>');
+    if(spec.motto)parts.push(...ribbon(spec,500,800,620));
+  }
+  parts.push('</svg>');return parts.join('');
+}
+function snapshot(){const s={format:'emblemdesigner.emblem.v1'};
+  for(const k of fields)s[k]=$(k).value;
+  s.size=Number(s.size);s.background=$('transparent').checked?'transparent':s.background;return s;}
+function restore(s){for(const k of fields){if(typeof s[k]==='string'||typeof s[k]==='number')$(k).value=String(s[k]);}
+  $('transparent').checked=s.background==='transparent';draw();}
+function draw(){try{const s=snapshot();$('preview').innerHTML=buildSvg(s);$('status').textContent='プレビューを更新しました。';}catch(e){$('status').textContent='プレビューできません: '+e.message;}}
+for(const k of fields)$(k).addEventListener('input',draw);
+$('transparent').addEventListener('change',draw);
+const presets={classic:{crest:'shield',style:'classic',primary:'#132c45',accent:'#c9a227'},
+  modern:{crest:'circle-badge',style:'modern',primary:'#166a9b',accent:'#f2b705'},
+  minimal:{crest:'laurel',style:'minimal',primary:'#17212b',accent:'#8a94a6'},
+  vintage:{crest:'crest',style:'vintage',primary:'#6b4a2b',accent:'#c9a227'}};
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{const p=presets[b.dataset.preset];
+  for(const k of Object.keys(p))$(k).value=p[k];draw();$('status').textContent='プリセットを適用しました。';});
+function download(blob,filename){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);}
+$('svg').onclick=async()=>{const s=snapshot();
+  try{const r=await fetch('/api/emblem?format=svg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});
+    if(!r.ok){const e=await r.json().catch(()=>({error:'generation failed'}));throw Error(e.error||'generation failed');}
+    download(await r.blob(),'emblem.svg');$('status').textContent='SVGを保存しました。';}
+  catch(e){download(new Blob([buildSvg(s)],{type:'image/svg+xml'}),'emblem.svg');$('status').textContent='サーバーに接続できなかったため、ブラウザーで生成したSVGを保存しました。';}};
+$('png').onclick=async()=>{const s=snapshot(),size=Number(s.size)||512;
+  const img=new Image(),u=URL.createObjectURL(new Blob([buildSvg(s)],{type:'image/svg+xml'}));
+  img.onload=()=>{const c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
+    ctx.drawImage(img,0,0,size,size);URL.revokeObjectURL(u);
+    c.toBlob(b=>{if(b){download(b,'emblem.png');$('status').textContent='PNGを出力しました。';}else $('status').textContent='PNGを出力できませんでした。';});};
+  img.onerror=()=>{$('status').textContent='PNGを出力できませんでした。';};img.src=u;};
+$('save').onclick=()=>{try{localStorage.setItem('emblemdesigner:v1',JSON.stringify(snapshot()));$('status').textContent='保存しました。';}catch{$('status').textContent='保存できませんでした。'}};
+$('load').onclick=()=>$('file').click();
+$('file').addEventListener('change',async()=>{try{const d=JSON.parse(await $('file').files[0].text());restore(d);$('status').textContent='JSONを読み込みました。';}catch(e){$('status').textContent='JSONを読み込めません: '+e.message;}});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(buildSvg(snapshot()));$('status').textContent='SVGをコピーしました。';}catch{$('status').textContent='コピーできませんでした。'}};
+try{const saved=localStorage.getItem('emblemdesigner:v1');if(saved)restore({...defaults,...JSON.parse(saved)});else draw();}catch{draw();}
+</script></body></html>
