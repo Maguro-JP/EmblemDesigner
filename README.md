@@ -4,6 +4,16 @@
 
 LogoDesignerがロゴ全般を扱うのに対し、EmblemDesignerは紋章形式に特化しています。ロゴが必要ならLogoDesigner、盾やバッジ、月桂樹の紋章が必要ならEmblemDesignerを使ってください。
 
+## AtelIer の拡張として使う
+
+AtelIer の拡張としても使えます。PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\EmblemDesigner\`）へ入ります。
+
+```powershell
+.\atelier_extension\install.ps1
+```
+
+AtelIer を起動すると「エンブレムデザイン」のメニューが出て、エンブレムを作るダイアログでプレビューを見ながら SVG / PNG で保存できます。
+
 ## 起動方法
 
 Python 3.10以降があれば、追加パッケージ不要です。
