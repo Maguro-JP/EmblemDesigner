@@ -30,7 +30,8 @@ def load_core():
     """emblem_core を探して読む。置き場に一緒に入れた物（インストール時）を先に、
     無ければこのリポジトリの根の物（開発時）を使う"""
     here = Path(__file__).resolve()
-    candidates = [here.parents[1] / "emblem_core.py",          # 拡張の置き場 / atelier_extension の直下
+    candidates = [here.parent / "emblem_core.py",              # パッケージの中（AtelIer 同梱のとき）
+                  here.parents[1] / "emblem_core.py",          # 拡張の置き場 / atelier_extension の直下
                   here.parents[2] / "emblem_core.py"]          # リポジトリの根
     for path in candidates:
         if path.is_file():
