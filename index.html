@@ -8,7 +8,7 @@ h1 small{font-weight:400;opacity:.8}
 main{max-width:1100px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px}
 section{background:white;border-radius:12px;padding:18px;box-shadow:0 2px 12px #10263b12}
 label{display:block;margin:12px 0 5px;font-weight:600}input,select,button{font:inherit}
-input[type=text],select{width:100%;padding:8px;border:1px solid #bbc8d4;border-radius:6px}
+input[type=text],input[type=number],select{width:100%;padding:8px;border:1px solid #bbc8d4;border-radius:6px}
 input[type=color]{width:100%;height:38px;padding:2px;border:1px solid #bbc8d4;border-radius:6px}
 input[type=checkbox]{width:auto}
 button{border:0;border-radius:7px;padding:10px 14px;background:#166a9b;color:#fff;cursor:pointer;margin:5px 4px 5px 0}
@@ -38,8 +38,7 @@ button.secondary{background:#e7edf2;color:#17212b}button:disabled{opacity:.5;cur
 <label for="text_color">文字カラー</label><input id="text_color" type="color" value="#17212b">
 <label for="background">背景カラー</label><input id="background" type="color" value="#ffffff">
 <label><input id="transparent" type="checkbox"> 背景を透明にする</label>
-<label for="size">出力サイズ</label><select id="size">
-<option value="256">256 px</option><option value="512" selected>512 px</option><option value="1024">1024 px</option></select>
+<label for="size">出力サイズ（128〜2048 px）</label><input id="size" type="number" min="128" max="2048" step="1" value="512">
 <div class="preset-row"><button data-preset="classic">クラシック</button><button data-preset="modern">モダン</button><button data-preset="minimal">ミニマル</button><button data-preset="vintage">ヴィンテージ</button></div>
 <div><button id="svg">SVG保存</button><button id="png">PNG出力</button></div>
 <div><button id="save" class="secondary">JSON保存</button><button id="load" class="secondary">JSON読み込み</button><button id="copy" class="secondary">SVGをコピー</button></div>
@@ -56,8 +55,9 @@ const defaults={name:'Maguro',motto:'Fresh Ideas',crest:'shield',style:'classic'
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function fmt(n){return String(Math.round(n*100)/100);}
 function initials(name){const words=String(name).trim().split(/\s+/).filter(Boolean);if(!words.length)return'';
-  const latin=words.map(w=>w[0]).filter(c=>/[A-Za-z]/.test(c)).map(c=>c.toUpperCase());
-  if(latin.length>=2)return latin[0]+latin[1];if(latin.length)return latin[0];return words[0][0];}
+  const latin=[];for(const w of words){const first=[...w][0]||'';const base=first.normalize('NFKD').replace(/[\u0300-\u036f]/g,'');const c=base[0]||'';
+    if(/[A-Za-z]/.test(c))latin.push(c.toUpperCase());}
+  if(latin.length>=2)return latin[0]+latin[1];if(latin.length)return latin[0];return [...words[0]][0];}
 function starPoints(cx,cy,outer,inner){const p=[];for(let i=0;i<10;i++){const r=i%2===0?outer:inner,a=-Math.PI/2+i*Math.PI/5;p.push(fmt(cx+r*Math.cos(a))+','+fmt(cy+r*Math.sin(a)));}return p.join(' ');}
 function shieldPath(cx,cy,r){return 'M '+fmt(cx-r)+' '+fmt(cy-r*0.75)+' L '+fmt(cx+r)+' '+fmt(cy-r*0.75)+' L '+fmt(cx+r)+' '+fmt(cy+r*0.2)+' Q '+fmt(cx+r)+' '+fmt(cy+r*0.75)+' '+fmt(cx)+' '+fmt(cy+r)+' Q '+fmt(cx-r)+' '+fmt(cy+r*0.75)+' '+fmt(cx-r)+' '+fmt(cy+r*0.2)+' Z';}
 function laurelLeaves(cx,cy,r,fill){const out=[];for(const side of[-1,1]){const start=side<0?110:-70;
@@ -69,20 +69,23 @@ function crestElements(spec,cx,cy,r){
   if(style==='minimal'){fill='none';stroke=primary;sw=10;innerFill=primary;}
   else if(style==='vintage'){fill=primary;stroke=accent;sw=8;innerFill='#ffffff';}
   else{fill=primary;stroke=style==='classic'?accent:'none';sw=style==='classic'?8:0;innerFill='#ffffff';}
-  function shape(scale,fillV,strokeV){
+  function shape(scale,fillV,strokeV,outlineOnly){
     const f=fillV===undefined?fill:fillV,s=strokeV===undefined?stroke:strokeV,w=sw*scale,rr=r*scale;
     let attrs='fill="'+f+'"';if(s!=='none')attrs+=' stroke="'+s+'" stroke-width="'+fmt(w)+'"';
     if(crest==='shield')return '<path d="'+shieldPath(cx,cy,rr)+'" '+attrs+'/>';
-    if(crest==='circle-badge')return '<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr)+'" '+attrs+'/>'
-      +'<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr*0.82)+'" fill="none" stroke="'+accent+'" stroke-width="'+fmt(w*0.6)+'"/>';
+    if(crest==='circle-badge'){const outer='<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr)+'" '+attrs+'/>';
+      if(outlineOnly)return outer;
+      return outer+'<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr*0.82)+'" fill="none" stroke="'+accent+'" stroke-width="'+fmt(w*0.6)+'"/>';}
     if(crest==='star')return '<polygon points="'+starPoints(cx,cy,rr,rr*0.45)+'" '+attrs+'/>';
     if(crest==='laurel'){const parts=['<circle cx="'+fmt(cx)+'" cy="'+fmt(cy)+'" r="'+fmt(rr*0.72)+'" '+attrs+'/>'];
-      parts.push(...laurelLeaves(cx,cy,rr,style==='minimal'?primary:accent));return parts.join('');}
-    const shield=shieldPath(cx,cy+rr*0.12,rr*0.88),star=starPoints(cx,cy-rr*0.78,rr*0.28,rr*0.12);
+      if(!outlineOnly)parts.push(...laurelLeaves(cx,cy,rr,style==='minimal'?primary:accent));return parts.join('');}
+    const shield=shieldPath(cx,cy+rr*0.12,rr*0.88);
+    if(outlineOnly)return '<path d="'+shield+'" '+attrs+'/>';
+    const star=starPoints(cx,cy-rr*0.78,rr*0.28,rr*0.12);
     return '<path d="'+shield+'" '+attrs+'/><polygon points="'+star+'" fill="'+accent+'"/>';
   }
   const els=[shape(1)];
-  if(style==='vintage')els.push(shape(0.86,'none',accent));
+  if(style==='vintage')els.push(shape(0.86,'none',accent,true));
   const fs=init.length<=1?r*0.62:r*0.5;
   els.push('<text x="'+fmt(cx)+'" y="'+fmt(cy+fs*0.36)+'" text-anchor="middle" font-family="system-ui, sans-serif" font-size="'+fmt(fs)+'" font-weight="700" fill="'+innerFill+'">'+esc(init)+'</text>');
   return els;

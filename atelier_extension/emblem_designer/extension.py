@@ -142,7 +142,10 @@ class EmblemDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", "emblem.svg", "SVG (*.svg)")
         if path:
-            Path(path).write_text(svg, encoding="utf-8")
+            try:
+                Path(path).write_text(svg, encoding="utf-8")
+            except OSError as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
+                QMessageBox.warning(self, "SVGを保存できません", str(e))
 
     def _save_png(self):
         try:
@@ -153,13 +156,18 @@ class EmblemDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(self, "PNGで保存", "emblem.png", "PNG (*.png)")
         if path:
-            renderer = QSvgRenderer(svg.encode("utf-8"))
-            img = QImage(size, size, QImage.Format_ARGB32)
-            img.fill(Qt.transparent)
-            p = QPainter(img)
-            renderer.render(p)
-            p.end()
-            img.save(path, "PNG")
+            try:
+                renderer = QSvgRenderer(svg.encode("utf-8"))
+                img = QImage(size, size, QImage.Format_ARGB32)
+                img.fill(Qt.transparent)
+                p = QPainter(img)
+                renderer.render(p)
+                p.end()
+                if not img.save(path, "PNG"):
+                    QMessageBox.warning(self, "PNGを保存できません",
+                                        "PNGの書き込みに失敗しました")
+            except Exception as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
+                QMessageBox.warning(self, "PNGを保存できません", str(e))
 
 
 class EmblemExtension:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from typing import Any
 from xml.sax.saxutils import escape as _escape
 
@@ -107,13 +108,25 @@ def initials(name: str) -> str:
     """Return 1-2 initials for a name.
 
     Latin names use the first letters of the first two words
-    (``Maguro JP`` -> ``MJ``). Non-Latin names fall back to the
-    first character (``将史`` -> ``将``).
+    (``Maguro JP`` -> ``MJ``). Accented Latin letters use their
+    base letter (``Émile Zola`` -> ``EZ``). Non-Latin names fall
+    back to the first character (``将史`` -> ``将``).
     """
     words = str(name).strip().split()
     if not words:
         return ""
-    latin = [w[0].upper() for w in words if w and w[0].isalpha() and w[0].isascii()]
+    latin = []
+    for w in words:
+        if not w:
+            continue
+        # Accented Latin letters count as their base letter
+        # (``Émile`` -> ``E``): decompose and drop combining marks.
+        base = "".join(
+            c for c in unicodedata.normalize("NFKD", w[0])
+            if not unicodedata.combining(c)
+        )
+        if base and base[0].isalpha() and base[0].isascii():
+            latin.append(base[0].upper())
     if len(latin) >= 2:
         return latin[0] + latin[1]
     if latin:
@@ -202,7 +215,13 @@ def _crest_elements(spec: dict, cx: float, cy: float, r: float) -> list[str]:
         stroke_width = 8 if style == "classic" else 0
         inner_fill = "#ffffff"
 
-    def shape_element(scale: float = 1.0, fill_value: str | None = None, stroke_value: str | None = None) -> str:
+    def shape_element(scale: float = 1.0, fill_value: str | None = None,
+                      stroke_value: str | None = None, outline_only: bool = False) -> str:
+        # outline_only draws just the main outline, respecting the
+        # given fill/stroke: auxiliary parts (the badge's inner ring,
+        # the laurel leaves, the crest's star) are not copied, so a
+        # stroke-only copy stays a stroke-only outline instead of
+        # duplicating filled shapes.
         f = fill if fill_value is None else fill_value
         s = stroke if stroke_value is None else stroke_value
         w = stroke_width * scale
@@ -213,9 +232,12 @@ def _crest_elements(spec: dict, cx: float, cy: float, r: float) -> list[str]:
         if crest == "shield":
             return f'<path d="{_shield_path(cx, cy, rr)}" {attrs}/>'
         if crest == "circle-badge":
+            outer = f'<circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(rr)}" {attrs}/>'
+            if outline_only:
+                return outer
             return (
-                f'<circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(rr)}" {attrs}/>'
-                f'<circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(rr * 0.82)}" '
+                outer
+                + f'<circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(rr * 0.82)}" '
                 f'fill="none" stroke="{accent}" stroke-width="{_fmt(w * 0.6)}"/>'
             )
         if crest == "star":
@@ -223,17 +245,20 @@ def _crest_elements(spec: dict, cx: float, cy: float, r: float) -> list[str]:
         if crest == "laurel":
             # Laurel is drawn as branches plus a centre disc.
             parts = [f'<circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(rr * 0.72)}" {attrs}/>']
-            parts.extend(_laurel_leaves(cx, cy, rr, primary if style == "minimal" else accent))
+            if not outline_only:
+                parts.extend(_laurel_leaves(cx, cy, rr, primary if style == "minimal" else accent))
             return "".join(parts)
         # crest: shield with a star above it
         shield = _shield_path(cx, cy + rr * 0.12, rr * 0.88)
+        if outline_only:
+            return f'<path d="{shield}" {attrs}/>'
         star = _star_points(cx, cy - rr * 0.78, rr * 0.28, rr * 0.12)
         return f'<path d="{shield}" {attrs}/><polygon points="{star}" fill="{accent}"/>'
 
     elements = [shape_element()]
     if style == "vintage":
         # Double border: a smaller copy of the outline, stroke only.
-        elements.append(shape_element(0.86, fill_value="none", stroke_value=accent))
+        elements.append(shape_element(0.86, fill_value="none", stroke_value=accent, outline_only=True))
     font_size = r * 0.62 if len(init) <= 1 else r * 0.5
     elements.append(
         f'<text x="{_fmt(cx)}" y="{_fmt(cy + font_size * 0.36)}" '
