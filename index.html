@@ -51,7 +51,7 @@ button.secondary{background:#e7edf2;color:#17212b}button:disabled{opacity:.5;cur
 'use strict';
 const $=id=>document.getElementById(id);
 const fields=['name','motto','crest','style','layout','primary','accent','text_color','background','size'];
-const defaults={name:'Maguro',motto:'Fresh Ideas',crest:'shield',style:'classic',layout:'crest-top',primary:'#132c45',accent:'#c9a227',text_color:'#17212b',background:'#ffffff',size:512};
+const defaults={motto:'',crest:'shield',style:'classic',layout:'crest-top',primary:'#132c45',accent:'#c9a227',text_color:'#17212b',background:'#ffffff',size:512};
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function fmt(n){return String(Math.round(n*100)/100);}
 function charWidthFactor(ch){if(ch===' ')return 0.35;
@@ -145,6 +145,7 @@ function snapshot(){const s={format:'emblemdesigner.emblem.v1'};
   for(const k of fields)s[k]=$(k).value;
   s.size=Number(s.size);s.background=$('transparent').checked?'transparent':s.background;return s;}
 function restore(s){validateSpec(s);
+  s={...defaults,...s};
   for(const k of fields){
     // 'transparent' is not a colour: assigning it to the colour input
     // would turn the stored background colour into #000000. Keep the
@@ -175,9 +176,24 @@ $('png').onclick=async()=>{const s=snapshot(),size=Number(s.size)||512;
     ctx.drawImage(img,0,0,size,size);URL.revokeObjectURL(u);
     c.toBlob(b=>{if(b){download(b,'emblem.png');$('status').textContent='PNGを出力しました。';}else $('status').textContent='PNGを出力できませんでした。';});};
   img.onerror=()=>{$('status').textContent='PNGを出力できませんでした。';};img.src=u;};
-$('save').onclick=()=>{try{localStorage.setItem('emblemdesigner:v1',JSON.stringify(snapshot()));$('status').textContent='保存しました。';}catch{$('status').textContent='保存できませんでした。'}};
+$('save').onclick=()=>{
+  try{
+    const s=snapshot();validateSpec(s);
+    const json=JSON.stringify(s,null,2);
+    download(new Blob([json],{type:'application/json;charset=utf-8'}),'emblem.json');
+    let remembered=true;
+    try{localStorage.setItem('emblemdesigner:v1',json);}catch{remembered=false;}
+    $('status').textContent=remembered?'JSONを保存しました。':'JSONを保存しました。ブラウザーには設定を記憶できませんでした。';
+  }catch(e){$('status').textContent='JSONを保存できません: '+e.message;}
+};
 $('load').onclick=()=>$('file').click();
-$('file').addEventListener('change',async()=>{try{const d=JSON.parse(await $('file').files[0].text());restore(d);$('status').textContent='JSONを読み込みました。';}catch(e){$('status').textContent='JSONを読み込めません: '+e.message;}});
+$('file').addEventListener('change',async({target})=>{
+  const file=target.files[0];
+  target.value='';
+  if(!file)return;
+  try{restore(JSON.parse(await file.text()));$('status').textContent='JSONを読み込みました。';}
+  catch(e){$('status').textContent='JSONを読み込めません: '+e.message;}
+});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(buildSvg(snapshot()));$('status').textContent='SVGをコピーしました。';}catch(e){$('status').textContent='コピーできませんでした: '+(e&&e.message?e.message:e);}};
-try{const saved=localStorage.getItem('emblemdesigner:v1');if(saved)restore({...defaults,...JSON.parse(saved)});else draw();}catch{draw();}
+try{const saved=localStorage.getItem('emblemdesigner:v1');if(saved)restore(JSON.parse(saved));else draw();}catch{draw();}
 </script></body></html>
