@@ -138,6 +138,29 @@ def _fmt(value: float) -> str:
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
+def _char_width_factor(ch: str) -> float:
+    """Rough glyph width in em: fullwidth 1.0, space 0.35, else 0.65."""
+    if ch == " ":
+        return 0.35
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 1.0
+    return 0.65
+
+
+def _fit_font_size(text: str, base_size: float, max_width: float) -> float:
+    """Shrink a font size so the estimated text width fits max_width.
+
+    The SVG embeds no font, so the width is an estimate; the factors
+    are deliberately conservative so long names/mottos stay inside
+    the drawing area instead of overflowing at the fixed base size.
+    """
+    units = sum(_char_width_factor(c) for c in text)
+    if units <= 0:
+        return base_size
+    # Floor to 2 decimals so rounding cannot push the width back over.
+    return math.floor(min(base_size, max_width / units) * 100) / 100
+
+
 def _star_points(cx: float, cy: float, outer: float, inner: float) -> str:
     points = []
     for i in range(10):
@@ -275,6 +298,7 @@ def _ribbon(spec: dict, cx: float, y: float, width: float) -> list[str]:
     x = cx - width / 2
     primary = spec["primary"]
     accent = spec["accent"]
+    font_size = _fit_font_size(spec["motto"], 40, width - 32)
     parts = [
         # Folded ends.
         f'<polygon points="{_fmt(x)},{_fmt(y)} {_fmt(x - 42)},{_fmt(y + height / 2)} '
@@ -282,8 +306,8 @@ def _ribbon(spec: dict, cx: float, y: float, width: float) -> list[str]:
         f'<polygon points="{_fmt(x + width)},{_fmt(y)} {_fmt(x + width + 42)},{_fmt(y + height / 2)} '
         f'{_fmt(x + width)},{_fmt(y + height)}" fill="{accent}"/>',
         f'<rect x="{_fmt(x)}" y="{_fmt(y)}" width="{_fmt(width)}" height="{_fmt(height)}" fill="{primary}"/>',
-        f'<text x="{_fmt(cx)}" y="{_fmt(y + 54)}" text-anchor="middle" '
-        f'font-family="system-ui, sans-serif" font-size="40" font-style="italic" '
+        f'<text x="{_fmt(cx)}" y="{_fmt(y + height / 2 + font_size * 0.36)}" text-anchor="middle" '
+        f'font-family="system-ui, sans-serif" font-size="{_fmt(font_size)}" font-style="italic" '
         f'fill="#ffffff">{_escape(spec["motto"])}</text>',
     ]
     return parts
@@ -304,33 +328,39 @@ def build_svg(data: Any) -> str:
     text_color = spec["text_color"]
 
     if layout == "text-only":
+        name_size = _fit_font_size(spec["name"], 96, 920)
         parts.append(
             f'<text x="500" y="480" text-anchor="middle" font-family="system-ui, sans-serif" '
-            f'font-size="96" font-weight="700" fill="{text_color}">{name}</text>'
+            f'font-size="{_fmt(name_size)}" font-weight="700" fill="{text_color}">{name}</text>'
         )
         if spec["motto"]:
+            motto_size = _fit_font_size(spec["motto"], 44, 920)
             parts.append(
                 f'<text x="500" y="580" text-anchor="middle" font-family="system-ui, sans-serif" '
-                f'font-size="44" font-style="italic" fill="{text_color}">{_escape(spec["motto"])}</text>'
+                f'font-size="{_fmt(motto_size)}" font-style="italic" fill="{text_color}">{_escape(spec["motto"])}</text>'
             )
     elif layout == "crest-only":
         parts.extend(_crest_elements(spec, 500, 500, 340))
     elif layout == "crest-left":
         parts.extend(_crest_elements(spec, 280, 500, 240))
+        # Left-anchored at x=580: only 380 units remain before the edge margin.
+        name_size = _fit_font_size(spec["name"], 84, 380)
         parts.append(
             f'<text x="580" y="480" font-family="system-ui, sans-serif" '
-            f'font-size="84" font-weight="700" fill="{text_color}">{name}</text>'
+            f'font-size="{_fmt(name_size)}" font-weight="700" fill="{text_color}">{name}</text>'
         )
         if spec["motto"]:
+            motto_size = _fit_font_size(spec["motto"], 42, 380)
             parts.append(
                 f'<text x="580" y="560" font-family="system-ui, sans-serif" '
-                f'font-size="42" font-style="italic" fill="{text_color}">{_escape(spec["motto"])}</text>'
+                f'font-size="{_fmt(motto_size)}" font-style="italic" fill="{text_color}">{_escape(spec["motto"])}</text>'
             )
     else:  # crest-top
         parts.extend(_crest_elements(spec, 500, 360, 260))
+        name_size = _fit_font_size(spec["name"], 88, 920)
         parts.append(
             f'<text x="500" y="740" text-anchor="middle" font-family="system-ui, sans-serif" '
-            f'font-size="88" font-weight="700" fill="{text_color}">{name}</text>'
+            f'font-size="{_fmt(name_size)}" font-weight="700" fill="{text_color}">{name}</text>'
         )
         if spec["motto"]:
             parts.extend(_ribbon(spec, 500, 800, 620))

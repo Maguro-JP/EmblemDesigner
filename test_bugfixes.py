@@ -231,6 +231,182 @@ class TestVintageDoubleFrame(unittest.TestCase):
         self.assertEqual(svg.count("<ellipse"), 12)
 
 
+def _est_text_width(text, font_size):
+    """Conservative rendered-width estimate shared by the fit tests.
+
+    Wide (fullwidth/CJK) glyphs count as 1em, spaces as 0.35em and
+    everything else as 0.65em — the same factors the fix must use.
+    """
+    import unicodedata as _ud
+    units = 0.0
+    for ch in text:
+        if ch == " ":
+            units += 0.35
+        elif _ud.east_asian_width(ch) in ("W", "F"):
+            units += 1.0
+        else:
+            units += 0.65
+    return font_size * units
+
+
+def _text_sizes(svg):
+    """Return [(x, font_size, text)] for every <text> element."""
+    out = []
+    for m in re.finditer(r'<text x="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)</text>', svg):
+        out.append((float(m.group(1)), float(m.group(2)), m.group(3)))
+    return out
+
+
+class TestTextFitsCanvas(unittest.TestCase):
+    """#4: max-length name/motto must not overflow the drawing area."""
+
+    LONG = {**BASE, "name": "A" * 30, "motto": "M" * 60}
+
+    def _by_text(self, svg, needle):
+        for x, fs, text in _text_sizes(svg):
+            if needle in text:
+                return x, fs, text
+        self.fail(f"text {needle!r} not found in {svg[:200]}")
+
+    def test_crest_top_name_fits(self):
+        svg = build_svg({**self.LONG, "layout": "crest-top"})
+        _, fs, text = self._by_text(svg, "A" * 30)
+        self.assertLessEqual(_est_text_width(text, fs), 920)
+        self.assertLess(fs, 88)
+
+    def test_crest_top_ribbon_motto_fits_ribbon(self):
+        svg = build_svg({**self.LONG, "layout": "crest-top"})
+        _, fs, text = self._by_text(svg, "M" * 60)
+        # ribbon is 620 wide; keep a padding margin inside it
+        self.assertLessEqual(_est_text_width(text, fs), 588)
+        self.assertLess(fs, 40)
+
+    def test_text_only_name_and_motto_fit(self):
+        svg = build_svg({**self.LONG, "layout": "text-only"})
+        _, fs, text = self._by_text(svg, "A" * 30)
+        self.assertLessEqual(_est_text_width(text, fs), 920)
+        _, fs, text = self._by_text(svg, "M" * 60)
+        self.assertLessEqual(_est_text_width(text, fs), 920)
+
+    def test_crest_left_name_and_motto_fit_remaining_width(self):
+        svg = build_svg({**self.LONG, "layout": "crest-left"})
+        x, fs, text = self._by_text(svg, "A" * 30)
+        self.assertLessEqual(x + _est_text_width(text, fs), 980)
+        x, fs, text = self._by_text(svg, "M" * 60)
+        self.assertLessEqual(x + _est_text_width(text, fs), 980)
+
+    def test_wide_characters_fit(self):
+        svg = build_svg({**BASE, "layout": "text-only", "name": "将" * 30, "motto": ""})
+        _, fs, text = self._by_text(svg, "将" * 30)
+        self.assertLessEqual(_est_text_width(text, fs), 920)
+
+    def test_short_text_keeps_base_sizes(self):
+        svg = build_svg(BASE)  # crest-top, name 'Maguro', motto 'Fresh Ideas'
+        _, fs, _ = self._by_text(svg, "Maguro")
+        self.assertEqual(fs, 88)
+        _, fs, _ = self._by_text(svg, "Fresh Ideas")
+        self.assertEqual(fs, 40)
+
+
+@unittest.skipUnless(shutil.which("node"), "node が無い環境では JS 試験をしない")
+class TestJsTextFits(unittest.TestCase):
+    LONG = {**BASE, "name": "A" * 30, "motto": "M" * 60}
+
+    def test_js_crest_top_name_and_ribbon_motto_fit(self):
+        svg = _run_js_build_svg({**self.LONG, "layout": "crest-top"})
+        sizes = _text_sizes(svg)
+        name = [t for t in sizes if "A" * 30 in t[2]][0]
+        motto = [t for t in sizes if "M" * 60 in t[2]][0]
+        self.assertLessEqual(_est_text_width(name[2], name[1]), 920)
+        self.assertLessEqual(_est_text_width(motto[2], motto[1]), 588)
+
+    def test_js_crest_left_text_fits(self):
+        svg = _run_js_build_svg({**self.LONG, "layout": "crest-left"})
+        for x, fs, text in _text_sizes(svg):
+            if "A" * 30 in text or "M" * 60 in text:
+                self.assertLessEqual(x + _est_text_width(text, fs), 980)
+
+
+def _run_js_page_harness():
+    """Run index.html's whole inline script under a minimal DOM stub."""
+    import tempfile
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    start = html.index("<script>") + len("<script>")
+    end = html.index("</script>")
+    page = html[start:end]
+    stub = """
+const __elements={};
+function __makeEl(id){return {id:id,value:'',checked:false,innerHTML:'',textContent:'',files:[],dataset:{},addEventListener:function(){},click:function(){}};}
+const document={getElementById:function(id){return __elements[id]||(__elements[id]=__makeEl(id));},
+  querySelectorAll:function(){return[];},createElement:function(){return __makeEl('anon');}};
+const localStorage={getItem:function(){return null;},setItem:function(){},removeItem:function(){}};
+"""
+    harness = """
+const __results={};
+const __valid={name:'Maguro',motto:'Fresh Ideas',crest:'shield',style:'classic',layout:'crest-top',
+  primary:'#132c45',accent:'#c9a227',text_color:'#17212b',background:'#ffffff',size:512};
+// #5: a transparent background must not destroy the colour in the input.
+$('background').value='#aabbcc';$('transparent').checked=false;
+restore(Object.assign({},__valid,{background:'transparent'}));
+__results.bgAfterTransparent=$('background').value;
+__results.transparentChecked=$('transparent').checked;
+restore(Object.assign({},__valid,{background:'#112233'}));
+__results.bgAfterHex=$('background').value;
+__results.transparentAfterHex=$('transparent').checked;
+// #6: inputs the Python core rejects must be rejected here too.
+const __bad={notObject:[1,2],nullSpec:null,wrongFormat:Object.assign({},__valid,{format:'other.v1'}),
+  emptyName:Object.assign({},__valid,{name:'  '}),longName:Object.assign({},__valid,{name:'x'.repeat(31)}),
+  controlName:Object.assign({},__valid,{name:'Mag\\x01uro'}),longMotto:Object.assign({},__valid,{motto:'x'.repeat(61)}),
+  badCrest:Object.assign({},__valid,{crest:'diamond'}),badStyle:Object.assign({},__valid,{style:'neon'}),
+  badLayout:Object.assign({},__valid,{layout:'crest-bottom'}),badColour:Object.assign({},__valid,{primary:'red'}),
+  badBackground:Object.assign({},__valid,{background:'#12345'}),sizeZero:Object.assign({},__valid,{size:0}),
+  sizeTooBig:Object.assign({},__valid,{size:2049}),sizeString:Object.assign({},__valid,{size:'512'}),
+  sizeFraction:Object.assign({},__valid,{size:512.5})};
+__results.rejected={};
+for(const k of Object.keys(__bad)){const before=$('name').value;
+  try{restore(__bad[k]);__results.rejected[k]='NOT_REJECTED';}
+  catch(e){__results.rejected[k]=e.message;}
+  __results.rejected[k+'_nameKept']=($('name').value===before);}
+console.log(JSON.stringify(__results));
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+        fh.write(stub + page + harness)
+        path = fh.name
+    out = subprocess.run(["node", path], capture_output=True, text=True, timeout=20)
+    if out.returncode != 0:
+        raise AssertionError(f"node failed: {out.stderr}")
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(shutil.which("node"), "node が無い環境では JS 試験をしない")
+class TestJsRestore(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.results = _run_js_page_harness()
+
+    def test_transparent_background_preserves_colour_input(self):
+        self.assertEqual(self.results["bgAfterTransparent"], "#aabbcc")
+        self.assertTrue(self.results["transparentChecked"])
+
+    def test_hex_background_still_applies(self):
+        self.assertEqual(self.results["bgAfterHex"], "#112233")
+        self.assertFalse(self.results["transparentAfterHex"])
+
+    def test_invalid_specs_rejected_with_reason(self):
+        for key, outcome in self.results["rejected"].items():
+            if key.endswith("_nameKept"):
+                continue
+            with self.subTest(case=key):
+                self.assertNotEqual(outcome, "NOT_REJECTED", f"{key} was accepted")
+                self.assertTrue(outcome, "rejection must carry a reason")
+
+    def test_rejected_restore_does_not_mutate_fields(self):
+        for key, kept in self.results["rejected"].items():
+            if key.endswith("_nameKept"):
+                with self.subTest(case=key):
+                    self.assertTrue(kept)
+
+
 class TestExtensionSaveHandling(unittest.TestCase):
     """Qt が無い環境でも検証できるよう、extension.py の構造を見る。"""
 
