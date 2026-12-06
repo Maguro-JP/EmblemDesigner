@@ -149,3 +149,15 @@ class TestBuildSvg(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUnknownKeys(unittest.TestCase):
+    """D5: keys outside the spec must be rejected, not silently dropped."""
+
+    def test_rejects_unknown_key(self):
+        with self.assertRaises(EmblemError):
+            validate_spec({**BASE, "primari": "#132c45"})
+
+    def test_dead_polygon_helper_removed(self):  # D4
+        import emblem_core
+        self.assertFalse(hasattr(emblem_core, "_polygon_points"))

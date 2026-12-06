@@ -8,7 +8,7 @@ EmblemDesignerの紋章仕様 `emblemdesigner.emblem.v1` の定義です。`embl
 | --- | --- | --- | --- |
 | `format` | 文字列 | `emblemdesigner.emblem.v1` | 省略可。指定する場合はこの値でなければならない |
 | `name` | 文字列 | （必須） | 1〜30文字。ワードマーク。制御文字は不可 |
-| `motto` | 文字列 | `""` | 0〜60文字。リボンに表示するモットー |
+| `motto` | 文字列 | `""` | 0〜60文字。`crest-top` ではリボンに表示し、`crest-left` / `text-only` では平文、`crest-only` では表示しない |
 | `crest` | 文字列 | `shield` | `shield` / `crest` / `circle-badge` / `laurel` / `star` |
 | `style` | 文字列 | `classic` | `classic` / `modern` / `minimal` / `vintage` |
 | `primary` | 文字列 | `#132c45` | `#RRGGBB` |
@@ -48,4 +48,4 @@ EmblemDesignerの紋章仕様 `emblemdesigner.emblem.v1` の定義です。`embl
 
 ## 検証とエスケープ
 
-`validate_spec` は、不正な仕様を `EmblemError`（`ValueError`）で拒否します。テキストは `xml.sax.saxutils.escape` でエスケープされ、SVGにスクリプトやイベントハンドラーは含まれません。サーバーは `POST /api/emblem?format=svg` で同じ検証を通した正規SVGだけを返します。
+`validate_spec` は、不正な仕様を `EmblemError`（`ValueError`）で拒否します。仕様に無いキー（タイプミス含む）も拒否します。テキストは `xml.sax.saxutils.escape` でエスケープされ、SVGにスクリプトやイベントハンドラーは含まれません。サーバーは `POST /api/emblem?format=svg` で同じ検証を通した正規SVGだけを返します。

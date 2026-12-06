@@ -81,6 +81,11 @@ def validate_spec(data: Any) -> dict:
         raise EmblemError("emblem spec must be an object")
     if "format" in data and data["format"] != FORMAT:
         raise EmblemError(f"format must be {FORMAT}")
+    allowed = {"format", "name", "motto", "crest", "style", "layout",
+               "primary", "accent", "text_color", "background", "size"}
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise EmblemError(f"unknown emblem field(s): {', '.join(unknown)}")
     spec: dict = {"format": FORMAT}
     spec["name"] = _check_text(data.get("name"), "name", 30, required=True)
     spec["motto"] = _check_text(data.get("motto", ""), "motto", 60, required=False)
@@ -166,14 +171,6 @@ def _star_points(cx: float, cy: float, outer: float, inner: float) -> str:
     for i in range(10):
         radius = outer if i % 2 == 0 else inner
         angle = -math.pi / 2 + i * math.pi / 5
-        points.append(f"{_fmt(cx + radius * math.cos(angle))},{_fmt(cy + radius * math.sin(angle))}")
-    return " ".join(points)
-
-
-def _polygon_points(cx: float, cy: float, radius: float, sides: int, rotation: float = -math.pi / 2) -> str:
-    points = []
-    for i in range(sides):
-        angle = rotation + i * 2 * math.pi / sides
         points.append(f"{_fmt(cx + radius * math.cos(angle))},{_fmt(cy + radius * math.sin(angle))}")
     return " ".join(points)
 
