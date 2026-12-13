@@ -187,12 +187,20 @@ $('save').onclick=()=>{
   }catch(e){$('status').textContent='JSONを保存できません: '+e.message;}
 };
 $('load').onclick=()=>$('file').click();
+let loadRevision=0;
 $('file').addEventListener('change',async({target})=>{
   const file=target.files[0];
-  target.value='';
   if(!file)return;
-  try{restore(JSON.parse(await file.text()));$('status').textContent='JSONを読み込みました。';}
-  catch(e){$('status').textContent='JSONを読み込めません: '+e.message;}
+  const revision=++loadRevision;
+  target.value='';
+  try{
+    const source=await file.text();
+    if(revision!==loadRevision)return;
+    restore(JSON.parse(source));
+    $('status').textContent='JSONを読み込みました。';
+  }catch(e){
+    if(revision===loadRevision)$('status').textContent='JSONを読み込めません: '+e.message;
+  }
 });
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(buildSvg(snapshot()));$('status').textContent='SVGをコピーしました。';}catch(e){$('status').textContent='コピーできませんでした: '+(e&&e.message?e.message:e);}};
 try{const saved=localStorage.getItem('emblemdesigner:v1');if(saved)restore(JSON.parse(saved));else draw();}catch{draw();}

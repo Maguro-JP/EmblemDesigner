@@ -103,3 +103,49 @@ test("JSON can still be downloaded if the browser blocks storage", () => {
   assert.equal(storage.size, 0);
   assert.match(get("status").textContent, /JSONを保存しました.*記憶できませんでした/);
 });
+
+function reading(file) {
+  let resolve, reject;
+  const text = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  file.value = "same.json";
+  file.files = [{ text: () => text }];
+  const done = file.dispatch("change");
+  return { done, name(value) { resolve(JSON.stringify({ name: value })); }, reject };
+}
+
+test("last selected file wins when an older read completes later", async () => {
+  const { get } = app();
+  const file = get("file"), old = reading(file), latest = reading(file);
+  latest.name("Modern"); await latest.done;
+  old.name("Ancient"); await old.done;
+  assert.equal(get("name").value, "Modern");
+  assert.match(get("preview").innerHTML, /Modern/);
+});
+
+test("stale read errors do not replace the latest result", async () => {
+  const { get } = app();
+  const file = get("file"), old = reading(file), latest = reading(file);
+  latest.name("Modern"); await latest.done;
+  old.reject(new Error("old failure")); await old.done;
+  assert.equal(get("name").value, "Modern");
+  assert.match(get("status").textContent, /読み込みました/);
+});
+
+test("a failed latest choice cannot fall back to the older selection", async () => {
+  const { get } = app();
+  const file = get("file"), old = reading(file), latest = reading(file);
+  latest.reject(new Error("latest failure")); await latest.done;
+  old.name("Ancient"); await old.done;
+  assert.equal(get("name").value, "Maguro");
+  assert.match(get("status").textContent, /latest failure/);
+});
+
+test("the input clears immediately and an empty selection leaves a pending read intact", async () => {
+  const { get } = app();
+  const file = get("file"), active = reading(file);
+  assert.equal(file.value, "");
+  file.files = [];
+  await file.dispatch("change");
+  active.name("Modern"); await active.done;
+  assert.equal(get("name").value, "Modern");
+});
