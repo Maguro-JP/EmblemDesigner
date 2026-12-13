@@ -172,7 +172,16 @@ $('svg').onclick=async()=>{const s=snapshot();
   try{r=await fetch('/api/emblem?format=svg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(s)});}
   catch(e){download(new Blob([buildSvg(s)],{type:'image/svg+xml'}),'emblem.svg');$('status').textContent='サーバーに接続できなかったため、ブラウザーで生成したSVGを保存しました。';return;}
   if(!r.ok){const e=await r.json().catch(()=>({error:'generation failed'}));$('status').textContent='サーバーがエンブレムを生成できませんでした: '+(e.error||'generation failed');return;}
-  download(await r.blob(),'emblem.svg');$('status').textContent='SVGを保存しました。';};
+  let blob;
+  try{
+    blob=await r.blob();
+    if(blob.type.split(';',1)[0].trim().toLowerCase()!=='image/svg+xml') throw new Error('type');
+    const xml=new DOMParser().parseFromString(await blob.text(),'image/svg+xml');
+    const root=xml.documentElement;
+    if(root?.localName!=='svg'||root.namespaceURI!=='http://www.w3.org/2000/svg'||
+       xml.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml','parsererror').length) throw new Error('format');
+  }catch(e){$('status').textContent='サーバーの応答が有効なSVGではないため、保存しませんでした。';return;}
+  download(blob,'emblem.svg');$('status').textContent='SVGを保存しました。';};
 $('png').onclick=async()=>{const s=snapshot(),size=Number(s.size)||512;
   try{validateSpec(s);}catch(e){$('status').textContent='プレビューできません: '+e.message;return;}
   const img=new Image(),u=URL.createObjectURL(new Blob([buildSvg(s)],{type:'image/svg+xml'}));
