@@ -1,0 +1,33 @@
+name: EmblemDesigner SVG export browser check
+
+on:
+  pull_request:
+    paths:
+      - index.html
+      - server.py
+      - emblem_core.py
+      - test_svg_save_browser.py
+      - .github/workflows/emblem-svg-export-browser.yml
+
+permissions:
+  contents: read
+
+jobs:
+  svg-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install playwright==1.62.0
+      - name: Check EmblemDesigner save buttons in Chrome
+        run: |
+          export CHROME_EXECUTABLE="$(command -v google-chrome)"
+          test -x "$CHROME_EXECUTABLE"
+          "$CHROME_EXECUTABLE" --version
+          python -m unittest test_svg_save_browser -v
