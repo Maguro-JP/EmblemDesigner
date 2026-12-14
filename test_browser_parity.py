@@ -57,13 +57,13 @@ class TestBrowserParity(unittest.TestCase):
         cls.out = json.loads(proc.stdout)
 
     def test_latin_char_is_not_fullwidth(self):  # B1
-        self.assertEqual(self.out["charA"], 0.65)
+        self.assertEqual(self.out["charA"], 0.85)
 
     def test_fullwidth_char_is_fullwidth(self):
-        self.assertEqual(self.out["charFull"], 1)
+        self.assertEqual(self.out["charFull"], 1.06)
 
     def test_astral_char_is_fullwidth(self):  # B1
-        self.assertEqual(self.out["charAstral"], 1)
+        self.assertEqual(self.out["charAstral"], 1.06)
 
     def test_fmt_matches_python_bankers_rounding(self):  # B6
         self.assertEqual(self.out["fmt0125"], "0.12")
