@@ -180,7 +180,15 @@ $('png').onclick=async()=>{const s=snapshot(),size=Number(s.size)||512;
     ctx.drawImage(img,0,0,size,size);URL.revokeObjectURL(u);
     c.toBlob(b=>{if(b){download(b,'emblem.png');$('status').textContent='PNGを出力しました。';}else $('status').textContent='PNGを出力できませんでした。';});};
   img.onerror=()=>{$('status').textContent='PNGを出力できませんでした。';};img.src=u;};
-$('save').onclick=()=>{try{const data=JSON.stringify(snapshot(),null,2);localStorage.setItem('emblemdesigner:v1',data);download(new Blob([data],{type:'application/json'}),'emblem.json');$('status').textContent='JSONを保存しました。';}catch{$('status').textContent='保存できませんでした。'}};
+$('save').onclick=()=>{
+  try{
+    const data=JSON.stringify(snapshot(),null,2);
+    let remembered=true;
+    try{localStorage.setItem('emblemdesigner:v1',data);}catch{remembered=false;}
+    download(new Blob([data],{type:'application/json'}),'emblem.json');
+    $('status').textContent=remembered?'JSONを保存しました。':'JSONを保存しました。このブラウザーには設定を記憶できませんでした。';
+  }catch{$('status').textContent='保存できませんでした。'}
+};
 $('load').onclick=()=>$('file').click();
 $('file').addEventListener('change',async()=>{const f=$('file').files[0];try{const d=JSON.parse(await f.text());restore(d);$('status').textContent='JSONを読み込みました。';}catch(e){$('status').textContent='JSONを読み込めません: '+e.message;}finally{$('file').value='';}});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(buildSvg(snapshot()));$('status').textContent='SVGをコピーしました。';}catch(e){$('status').textContent='コピーできませんでした: '+(e&&e.message?e.message:e);}};
