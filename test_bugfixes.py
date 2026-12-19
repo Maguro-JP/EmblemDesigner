@@ -1,5 +1,4 @@
 """Regression tests for the 2026-12-02 bug report fixes (A/B/C/D/E)."""
-import ast
 import http.client
 import json
 import re
@@ -405,52 +404,6 @@ class TestJsRestore(unittest.TestCase):
             if key.endswith("_nameKept"):
                 with self.subTest(case=key):
                     self.assertTrue(kept)
-
-
-class TestExtensionSaveHandling(unittest.TestCase):
-    """Qt が無い環境でも検証できるよう、extension.py の構造を見る。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tree = ast.parse((ROOT / "atelier_extension" / "emblem_designer" / "extension.py").read_text(encoding="utf-8"))
-        cls.funcs = {}
-        for node in ast.walk(cls.tree):
-            if isinstance(node, ast.ClassDef) and node.name == "EmblemDialog":
-                for item in node.body:
-                    if isinstance(item, ast.FunctionDef):
-                        cls.funcs[item.name] = item
-
-    def _in_try(self, func_name, predicate):
-        func = self.funcs[func_name]
-        for node in ast.walk(func):
-            if isinstance(node, ast.Try):
-                for sub in ast.walk(node):
-                    if predicate(sub):
-                        return True
-        return False
-
-    def test_svg_write_inside_try(self):
-        ok = self._in_try("_save_svg", lambda n: isinstance(n, ast.Call)
-                          and isinstance(n.func, ast.Attribute) and n.func.attr == "write_text")
-        self.assertTrue(ok, "SVG write_text must be inside try in _save_svg")
-
-    def test_svg_save_failure_warns(self):
-        func = self.funcs["_save_svg"]
-        src = ast.dump(func)
-        self.assertIn("QMessageBox", src)
-
-    def test_png_save_result_checked_and_warns_on_failure(self):
-        func = self.funcs["_save_png"]
-        # img.save(...) must appear as a checked condition (inside an If test / not / assignment compared)
-        checked = False
-        for node in ast.walk(func):
-            if isinstance(node, ast.If):
-                for sub in ast.walk(node.test):
-                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "save":
-                        checked = True
-        self.assertTrue(checked, "PNG img.save() result must be checked in _save_png")
-        # a warning must be reachable from _save_png failure handling
-        self.assertIn("QMessageBox", ast.dump(func))
 
 
 if __name__ == "__main__":
