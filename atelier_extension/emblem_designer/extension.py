@@ -11,7 +11,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QIODevice, QSaveFile, Qt
 from PySide6.QtGui import QAction, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
@@ -24,6 +24,22 @@ CREST_LABELS = (("shield", "盾（シールド）"), ("crest", "クレスト"), 
                 ("laurel", "月桂樹"), ("star", "スター"))
 STYLE_LABELS = (("classic", "クラシック"), ("modern", "モダン"), ("minimal", "ミニマル"), ("vintage", "ヴィンテージ"))
 LAYOUT_LABELS = (("crest-top", "紋章上"), ("crest-left", "紋章左"), ("crest-only", "紋章のみ"), ("text-only", "文字のみ"))
+
+
+def _save_atomic(path: str, write) -> None:
+    """途中で書けなくなっても、既存のファイルを残す。"""
+    out = QSaveFile(path)
+    out.setDirectWriteFallback(False)
+    if not out.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(out.errorString())
+    try:
+        if not write(out):
+            raise OSError(out.errorString())
+        if not out.commit():
+            raise OSError(out.errorString())
+    finally:
+        if out.isOpen():
+            out.cancelWriting()
 
 
 def load_core():
@@ -143,7 +159,8 @@ class EmblemDialog(QDialog):
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", "emblem.svg", "SVG (*.svg)")
         if path:
             try:
-                Path(path).write_text(svg, encoding="utf-8")
+                data = svg.encode("utf-8")
+                _save_atomic(path, lambda out: out.write(data) == len(data))
             except OSError as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
                 QMessageBox.warning(self, "SVGを保存できません", str(e))
 
@@ -163,9 +180,7 @@ class EmblemDialog(QDialog):
                 p = QPainter(img)
                 renderer.render(p)
                 p.end()
-                if not img.save(path, "PNG"):
-                    QMessageBox.warning(self, "PNGを保存できません",
-                                        "PNGの書き込みに失敗しました")
+                _save_atomic(path, lambda out: img.save(out, "PNG"))
             except Exception as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
                 QMessageBox.warning(self, "PNGを保存できません", str(e))
 

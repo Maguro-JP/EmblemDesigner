@@ -2,10 +2,12 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parent
@@ -59,6 +61,70 @@ class DialogTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.dlg.current_svg()
         self.assertNotEqual(self.dlg.status.text(), "")
+
+
+    def test_saves_valid_svg_and_png(self):
+        from PySide6.QtGui import QImage
+        from PySide6.QtSvg import QSvgRenderer
+        module = "emblem_designer.extension"
+        with TemporaryDirectory() as d, patch(f"{module}.QMessageBox.warning") as warn:
+            for suffix in ("svg", "png"):
+                with self.subTest(suffix=suffix):
+                    target = Path(d) / f"前の紋章.{suffix}"
+                    target.write_bytes(b"previous")
+                    with patch(f"{module}.QFileDialog.getSaveFileName", return_value=(str(target), "")):
+                        getattr(self.dlg, "_save_" + suffix)()
+                    if suffix == "svg":
+                        self.assertTrue(QSvgRenderer(str(target)).isValid())
+                    else:
+                        img = QImage(str(target))
+                        self.assertFalse(img.isNull())
+                        self.assertEqual(img.width(), self.dlg.size.value())
+            warn.assert_not_called()
+
+    def test_missing_directory_warns_for_either_format(self):
+        module = "emblem_designer.extension"
+        for suffix in ("svg", "png"):
+            with self.subTest(suffix=suffix), TemporaryDirectory() as d:
+                target = Path(d) / "missing" / f"emblem.{suffix}"
+                with patch(f"{module}.QFileDialog.getSaveFileName", return_value=(str(target), "")), \
+                     patch(f"{module}.QMessageBox.warning") as warn:
+                    getattr(self.dlg, "_save_" + suffix)()
+                warn.assert_called_once()
+                self.assertIn(suffix.upper(), warn.call_args.args[1])
+                self.assertFalse(target.exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "ファイルサイズの上限を使うLinux試験")
+    def test_failed_overwrite_keeps_old_file(self):
+        script = """
+import resource, signal, sys
+from pathlib import Path
+from unittest.mock import patch
+from PySide6.QtWidgets import QApplication
+from emblem_designer.extension import EmblemDialog
+app = QApplication([])
+dialog = EmblemDialog()
+target = Path(sys.argv[1])
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
+with patch("emblem_designer.extension.QFileDialog.getSaveFileName", return_value=(str(target), "")), \
+     patch("emblem_designer.extension.QMessageBox.warning") as warn:
+    getattr(dialog, "_save_" + target.suffix[1:])()
+    assert warn.call_count == 1, warn.call_args_list
+"""
+        for suffix in ("svg", "png"):
+            with self.subTest(suffix=suffix), TemporaryDirectory() as d:
+                target = Path(d) / f"前の紋章.{suffix}"
+                old = b"previous emblem already saved"
+                target.write_bytes(old)
+                proc = subprocess.run(
+                    [sys.executable, "-c", script, str(target)],
+                    env={**os.environ, "PYTHONPATH": str(ROOT / "atelier_extension")},
+                    capture_output=True, text=True, timeout=20,
+                )
+                self.assertEqual(target.read_bytes(), old)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(list(Path(d).iterdir()), [target])
 
 
 class DropInLoadTest(unittest.TestCase):
