@@ -32,3 +32,6 @@
 ## Skills
 - Use relevant skills under `.agents/skills/` when their descriptions match the task.
 - Claude-specific hooks and commands under `.claude/` are not automatically executable by Codex. Port their behavior to Codex-compatible instructions or scripts before relying on them.
+
+## Division of work with AtelIer
+- AtelIer keeps generic tools only. Everything specific to emblems is developed here, with tests that fit emblems. Do not move it into AtelIer.
