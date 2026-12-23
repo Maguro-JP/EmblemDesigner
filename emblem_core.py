@@ -144,12 +144,19 @@ def _fmt(value: float) -> str:
 
 
 def _char_width_factor(ch: str) -> float:
-    """Rough glyph width in em: fullwidth 1.0, space 0.35, else 0.65."""
+    """Estimate advance in em, keeping browser and server budgets identical."""
     if ch == " ":
         return 0.35
-    if unicodedata.east_asian_width(ch) in ("W", "F"):
-        return 1.0
-    return 0.65
+    if ch in "ilIjtfr!.,:;|":
+        return 0.6
+    if ch in "MWmw@%&OQG":
+        return 1.08
+    cp = ord(ch)
+    if cp <= 0x7F:
+        return 0.85
+    if 0x1F000 <= cp <= 0x1FAFF or 0x2300 <= cp <= 0x27FF:
+        return 1.4
+    return 1.06
 
 
 def _fit_font_size(text: str, base_size: float, max_width: float) -> float:
