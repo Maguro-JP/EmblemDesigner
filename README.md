@@ -6,13 +6,17 @@ LogoDesignerがロゴ全般を扱うのに対し、EmblemDesignerは紋章形式
 
 ## AtelIer の拡張として使う
 
-AtelIer の拡張としても使えます。**この拡張は AtelIer 本体に同梱されています**（`atelier/bundled/` に核まで入った自己完結パッケージとして入り、AtelIer を起動するだけでメニューが出ます。同梱版が正で、このリポジトリの拡張と中身は同じです）。単体で入れ直す場合は、PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\EmblemDesigner\`）へ入ります。
+AtelIer の拡張としても使えます。AtelIer は道具だけを持ち、この拡張は同梱していません。AtelIer の「ヘルプ」→「拡張（各 Designer）」から入れるか、PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\EmblemDesigner\`）へ入ります。
 
 ```powershell
 .\atelier_extension\install.ps1
 ```
 
 AtelIer を起動すると「エンブレムデザイン」のメニューが出て、エンブレムを作るダイアログでプレビューを見ながら SVG / PNG で保存できます。
+
+### 開発の分担
+
+エンブレムの作り込みは、このリポジトリだけで育てます。AtelIer には入れません（AtelIer は道具だけを持ちます）。
 
 ## 起動方法
 
