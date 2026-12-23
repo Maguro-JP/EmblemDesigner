@@ -83,6 +83,10 @@ class EmblemDialog(QDialog):
         save_png.clicked.connect(self._save_png)
         close.clicked.connect(self.accept)
         row = QHBoxLayout()
+        if hasattr(parent, "place_svg"):   # AtelIer 0.1.513 から
+            place = QPushButton("キャンバスに置く")
+            place.clicked.connect(self._place_on_canvas)
+            row.addWidget(place)
         row.addWidget(save_svg)
         row.addWidget(save_png)
         row.addStretch(1)
@@ -133,6 +137,16 @@ class EmblemDialog(QDialog):
         renderer.render(p)
         p.end()
         self.preview.setPixmap(pix)
+
+    def _place_on_canvas(self):
+        """作った絵を、AtelIer のキャンバスの新しいレイヤーに置いて閉じる"""
+        try:
+            svg = self.current_svg()
+        except Exception as e:   # noqa: BLE001
+            QMessageBox.warning(self, "エンブレムを作れません", str(e))
+            return
+        if self.parent().place_svg(svg, "エンブレム"):
+            self.accept()
 
     def _save_svg(self):
         try:
