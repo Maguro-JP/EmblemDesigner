@@ -60,6 +60,48 @@ class DialogTest(unittest.TestCase):
             self.dlg.current_svg()
         self.assertNotEqual(self.dlg.status.text(), "")
 
+    def test_enter_in_a_field_presses_no_button(self):
+        """欄で Enter を押しただけで、置いて閉じたり保存の窓が開いたりしない"""
+        app = _app()
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QFileDialog
+        from unittest import mock
+        self.dlg.show()
+        self.dlg.name.setFocus()
+        app.processEvents()
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as asked:
+            QTest.keyClick(self.dlg.name, Qt.Key_Return)
+        asked.assert_not_called()
+
+    def test_long_reason_does_not_widen_the_window(self):
+        app = _app()
+        self.dlg.show()
+        app.processEvents()
+        width = self.dlg.sizeHint().width()
+        self.dlg.primary.setText("長い値" * 60)
+        self.assertLessEqual(self.dlg.sizeHint().width(), width)
+
+    def test_reasons_are_in_the_words_of_the_window(self):
+        for field, value, said in ((self.dlg.name, "", "名前を入れてください"),
+                                   (self.dlg.motto, "あ" * 61, "モットーは 60 文字以内にしてください"),
+                                   (self.dlg.accent, "#12", "アクセント色は #RRGGBB の形で入れてください")):
+            before = field.text()
+            field.setText(value)
+            self.assertEqual(self.dlg.status.text(), said)
+            field.setText(before)
+
+    def test_broken_core_is_told_to_the_user(self):
+        """emblem_core が無いときに、メニューを押して何も起きないままにしない"""
+        from unittest import mock
+        from emblem_designer import extension
+        win = QMainWindow()
+        extension.EXTENSION.attach(win)
+        with mock.patch.object(extension, "load_core", side_effect=ImportError("emblem_core.py が見つかりません")), \
+                mock.patch.object(extension.QMessageBox, "warning") as warned:
+            win.emblem_designer_menu.actions()[0].trigger()
+        warned.assert_called_once()
+
 
 class DropInLoadTest(unittest.TestCase):
     """本体（AtelIer）の load_dropins で、インストールした形のフォルダが登録できること"""

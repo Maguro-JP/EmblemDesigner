@@ -8,6 +8,7 @@ extension.json と一緒に置かれ、本体の窓に「エンブレムデザ�
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -15,8 +16,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSpinBox,
-                               QVBoxLayout)
+                               QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QSizePolicy,
+                               QSpinBox, QVBoxLayout)
 
 MENU = "エンブレムデザイン"
 
@@ -40,6 +41,23 @@ def load_core():
             spec.loader.exec_module(mod)
             return mod
     raise ImportError("emblem_core.py が見つかりません")
+
+
+FIELD_LABELS = {"name": "名前", "motto": "モットー", "primary": "メイン色", "accent": "アクセント色",
+                "text_color": "文字色", "background": "背景色"}
+REASONS = ((r"must not be empty", "を入れてください"),
+           (r"must be at most (\d+) characters", r"は \1 文字以内にしてください"),
+           (r"must not contain control characters", "に使えない文字（改行やタブなど）が入っています"),
+           (r"must be a #RRGGBB colour", "は #RRGGBB の形で入れてください"))
+
+
+def reason(error: Exception) -> str:
+    """emblem_core の理由の文（英語。API の利用者向け）を、この窓の欄の名前と日本語にする"""
+    field, _, rest = str(error).partition(" ")
+    for pattern, said in REASONS:
+        if field in FIELD_LABELS and re.fullmatch(pattern, rest):
+            return FIELD_LABELS[field] + re.sub(pattern, said, rest)
+    return str(error)
 
 
 class EmblemDialog(QDialog):
@@ -76,6 +94,10 @@ class EmblemDialog(QDialog):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(320, 320)
         self.status = QLabel("")
+        # 長い値を入れたときの理由の文で、窓が画面より広がらないようにする
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         save_svg = QPushButton("SVGで保存…")
         save_png = QPushButton("PNGで保存…")
         close = QPushButton("閉じる")
@@ -96,6 +118,9 @@ class EmblemDialog(QDialog):
         lay.addWidget(self.preview)
         lay.addWidget(self.status)
         lay.addLayout(row)
+        # 欄で Enter を押しただけで、置いて閉じたり保存の窓が開いたりしないようにする
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
         for w in (self.name, self.motto, self.primary, self.accent, self.text_color, self.background):
             w.textChanged.connect(self._refresh)
         for w in (self.crest, self.style, self.layout):
@@ -126,7 +151,7 @@ class EmblemDialog(QDialog):
         try:
             svg = self.current_svg()
         except Exception as e:   # noqa: BLE001  入力の誤りはプレビューの代わりに理由を出す
-            self.status.setText(str(e))
+            self.status.setText(reason(e))
             self.preview.setPixmap(QPixmap())
             return
         self.status.setText("")
@@ -143,7 +168,7 @@ class EmblemDialog(QDialog):
         try:
             svg = self.current_svg()
         except Exception as e:   # noqa: BLE001
-            QMessageBox.warning(self, "エンブレムを作れません", str(e))
+            QMessageBox.warning(self, "エンブレムを作れません", reason(e))
             return
         if self.parent().place_svg(svg, "エンブレム"):
             self.accept()
@@ -152,7 +177,7 @@ class EmblemDialog(QDialog):
         try:
             svg = self.current_svg()
         except Exception as e:   # noqa: BLE001
-            QMessageBox.warning(self, "エンブレムを作れません", str(e))
+            QMessageBox.warning(self, "エンブレムを作れません", reason(e))
             return
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", "emblem.svg", "SVG (*.svg)")
         if path:
@@ -160,13 +185,15 @@ class EmblemDialog(QDialog):
                 Path(path).write_text(svg, encoding="utf-8")
             except OSError as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
                 QMessageBox.warning(self, "SVGを保存できません", str(e))
+                return
+            self.status.setText("SVG を保存しました")
 
     def _save_png(self):
         try:
             svg = self.current_svg()
             size = self.core.validate_spec(self.spec())["size"]
         except Exception as e:   # noqa: BLE001
-            QMessageBox.warning(self, "エンブレムを作れません", str(e))
+            QMessageBox.warning(self, "エンブレムを作れません", reason(e))
             return
         path, _ = QFileDialog.getSaveFileName(self, "PNGで保存", "emblem.png", "PNG (*.png)")
         if path:
@@ -180,8 +207,19 @@ class EmblemDialog(QDialog):
                 if not img.save(path, "PNG"):
                     QMessageBox.warning(self, "PNGを保存できません",
                                         "PNGの書き込みに失敗しました")
+                    return
             except Exception as e:   # noqa: BLE001  保存の失敗は無言にせず利用者へ伝える
                 QMessageBox.warning(self, "PNGを保存できません", str(e))
+                return
+            self.status.setText("PNG を保存しました")
+
+
+def _open_dialog(window) -> None:
+    """窓を開く。emblem_core が無い・壊れているときも、押して何も起きないままにしない"""
+    try:
+        EmblemDialog(window).exec()
+    except Exception as e:   # noqa: BLE001  開けない理由を利用者に伝える
+        QMessageBox.warning(window, "エンブレムを作れません", str(e))
 
 
 class EmblemExtension:
@@ -191,7 +229,7 @@ class EmblemExtension:
         menu = QMenu(MENU, window)
         act = QAction("エンブレムを作る…", window)
         act.setToolTip("名前と紋章の形・色からエンブレムを作り、SVG / PNG で保存します")
-        act.triggered.connect(lambda _=False: EmblemDialog(window).exec())
+        act.triggered.connect(lambda _=False: _open_dialog(window))
         menu.addAction(act)
         window.menuBar().addMenu(menu)
         window.emblem_designer_menu = menu   # 窓に参照を持たせる（メニューが消えないように）

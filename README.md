@@ -52,4 +52,4 @@ python -m unittest discover -v
 
 仕様の正規化、イニシャル、色・サイズの検証、紋章形・レイアウト・スタイルの違い、テキストのエスケープ、透明背景に加え、サーバーのエラー形式（`test_server.py`）、ブラウザープレビューと Python 核の一致（`test_browser_parity.py`、Node が必要）、AtelIer 拡張（`test_extension.py`、PySide6 が無い環境ではスキップ）を検証します。ブラウザーでの見た目と印刷は別途確認が必要です。
 
-現在の版は v1.2.1 です（`VERSION`、`pyproject.toml`、`CHANGELOG.md` の版番号を一致させています）。
+現在の版は v1.2.2 です（`VERSION`、`pyproject.toml`、`CHANGELOG.md` の版番号を一致させています）。
